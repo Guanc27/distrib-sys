@@ -1,0 +1,33 @@
+# Broker + Qdrant + scalable workers for the embedding pipeline.
+
+services:
+  broker:
+    build:
+      context: .
+      dockerfile: Dockerfile.broker
+    ports:
+      - "9000:9000"
+    container_name: broker
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    container_name: qdrant
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    depends_on:
+      - broker
+      - qdrant
+    environment:
+      BROKER_ADDR: broker:9000
+      QDRANT_ADDR: qdrant:6334
+      EMBEDDER_CMD: python3 /embedder.py
+    # Override entrypoint to use shell for env var expansion
+    entrypoint: ""
+    command: ["sh", "-c",
+      "/worker --broker=$$BROKER_ADDR --qdrant=$$QDRANT_ADDR --embedder=\"$$EMBEDDER_CMD\""]

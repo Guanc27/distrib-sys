@@ -1,0 +1,28 @@
+# Multi-stage image: compile the Go worker, then ship it with the Python embedder.
+#
+# Builder: golang:1.24-alpine — compile the worker binary.
+# Runtime: python:3.11-slim — install sentence-transformers deps and copy the binary.
+
+# compile go binary
+FROM golang:1.24-alpine AS builder
+WORKDIR /app
+COPY go.mod go.sum ./
+RUN go mod download
+COPY worker/ ./worker/
+COPY proto/ ./proto/
+RUN go build -o /worker ./worker
+
+# python runtime
+FROM python:3.11-slim
+WORKDIR /app
+
+# install embedder dependencies
+COPY tools/embedder/requirements.txt /app/
+RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu \
+ && pip install --no-cache-dir -r requirements.txt
+
+# copy compiled worker and embedder script
+COPY --from=builder /worker /worker
+COPY tools/embedder/embedder.py /embedder.py
+
+ENTRYPOINT ["/worker"]
